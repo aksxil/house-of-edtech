@@ -1,26 +1,61 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireInstructor } from "@/lib/requireInstructor";
+import { NextResponse } from "next/server";
+import { getUserFromToken } from "@/lib/getUserFromToken";
 
-export async function POST(req: Request) {
-  const instructor = await requireInstructor();
+/* ================= GET COURSES ================= */
+export async function GET() {
+  try {
+    const user = await getUserFromToken();
 
-  const { title, description } = await req.json();
+    if (!user) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
 
-  if (!title || !description) {
+    const courses = await prisma.course.findMany({
+      where: { instructorId: user.id },
+      orderBy: { createdAt: "desc" },
+      include: { lessons: true }, // 🔥 IMPORTANT
+    });
+
+    return NextResponse.json(courses);
+  } catch (error) {
     return NextResponse.json(
-      { error: "Title and description required" },
-      { status: 400 }
+      { error: "Failed to fetch courses" },
+      { status: 500 }
     );
   }
+}
 
-  const course = await prisma.course.create({
-    data: {
-      title,
-      description,
-      instructorId: instructor.id,
-    },
-  });
+/* ================= CREATE COURSE ================= */
+export async function POST(req: Request) {
+  try {
+    const user = await getUserFromToken();
 
-  return NextResponse.json(course);
+    if (!user) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    const body = await req.json();
+
+    const course = await prisma.course.create({
+      data: {
+        title: body.title,
+        description: body.description,
+        instructorId: user.id,
+      },
+    });
+
+    return NextResponse.json(course);
+  } catch (error) {
+    return NextResponse.json(
+      { error: "Failed to create course" },
+      { status: 500 }
+    );
+  }
 }
